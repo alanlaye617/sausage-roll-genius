@@ -14,7 +14,7 @@
 - **地图与增量观察**：用固定世界坐标叠加地形、高度和实体。支持局部剖面、烤制事件、可动积木和大地图入口导航。
 - **公平游玩**：显示香肠两段的上下表面烤制状态。沉水未解锁岛屿不展示，不提供求解或路线生成。
 - **批量移动与精确回执**：一次提交 1–128 步方向，遇到受阻（`blocked`）、失败（`lost`）、通关（`won`）、切关（`transition`）或手动接管时立即停队，并返回精确可撤销步数。
-- **按需进程内截图**：支持后台无焦点截取当前画面（`PNG` / `JPG`），用于核对复杂结构。
+- **按需进程内截图**：默认存到仓库根目录的 `screenshots/`，PNG 和 JPG 合计保留最近 10 张。指定 `-Out` 的图片不计入上限，也不会自动删除。若自定义文件名与默认命名格式相同且位于该目录，脚本会创建同名 `.keep` 标记，请保留它。
 - **Steam 自动探测与无损还原**：自动从 Steam 注册表与库配置定位游戏目录，首次安装备份原版 `Assembly-CSharp.dll.orig`，支持一键还原。
 
 ### 目录结构
@@ -114,7 +114,7 @@ An in-process observation and continuous-input mod for **Stephen's Sausage Roll*
 - **Plain-Text State Observation**: Outputs fixed integer world coordinates for terrain grids, multi-layer height maps, overhangs, movable blocks, player/fork state, plus cropped overworld navigation (`E1`/`E2`, `levels:`, `nearby_open`, `briefing:`).
 - **Fair play**: Shows both top and bottom cooking states for each segment. Locked underwater islands remain hidden. No solver or pathfinding is included.
 - **Batched Moves with Exact Receipts**: Submits 1–128 directions at once and stops immediately on `blocked`, `lost`, `won`, `transition`, or manual takeover, reporting the exact undo count.
-- **On-Demand In-Process Screenshots**: Captures `PNG`/`JPG` frames in the background when visual verification is needed.
+- **On-Demand In-Process Screenshots**: Keeps the latest 10 automatic PNG/JPG captures combined in `screenshots/`. Explicit `-Out` files are exempt. Keep the adjacent `.keep` marker if a custom path matches the automatic naming pattern in this directory.
 - **Automatic Steam Detection & Safe Restore**: Auto-detects the Steam installation via registry and `libraryfolders.vdf`, backs up vanilla `Assembly-CSharp.dll` to `Assembly-CSharp.dll.orig`, and supports one-command restore.
 
 ### Repository Layout
@@ -173,7 +173,7 @@ An in-process observation and continuous-input mod for **Stephen's Sausage Roll*
    ./scripts/move.ps1 UURRDDL -Observe    # Send batched moves and observe result
    ./scripts/undo.ps1 3 -Observe          # Undo 3 moves and observe
    ./scripts/restart.ps1 -Observe         # Restart current level
-   ./scripts/screenshot.ps1               # Capture current frame to .tmp/screenshots/
+   ./scripts/screenshot.ps1               # Capture current frame to screenshots/
    ```
 
    Scripts remove their own request and receipt after a normal response, including blocked moves, losses and manual takeover. Screenshots must be saved first. Errors and timeouts retain diagnostics. A cleanup warning alone does not warrant repeating a move.

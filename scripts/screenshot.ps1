@@ -8,6 +8,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$dir = Join-Path $repoRoot 'screenshots'
+$automatic = [string]::IsNullOrWhiteSpace($Out)
+$shotPattern = '^shot-[0-9]{8}-[0-9]{6}-[0-9]{3}\.(png|jpg)$'
 if ([string]::IsNullOrWhiteSpace($Game)) {
     $Game = Get-Content -LiteralPath (Join-Path $repoRoot '.tmp/current.txt') -Encoding UTF8
 }
@@ -34,10 +37,11 @@ while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         if ($reply) {
             if (!$reply.StartsWith('ok ')) { throw "Screenshot failed: $reply" }
             if (!(Test-Path -LiteralPath $img)) { throw "Screenshot image missing after ok receipt ($id)." }
-            if ([string]::IsNullOrWhiteSpace($Out)) {
-                $dir = Join-Path $repoRoot '.tmp/screenshots'
+            if ($automatic) {
                 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-                $outPath = Join-Path $dir ("shot-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "." + $Format)
+                do {
+                    $outPath = Join-Path $dir ("shot-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "." + $Format)
+                } while (Test-Path -LiteralPath $outPath)
             } else {
                 if ([IO.Path]::IsPathRooted($Out)) { $outPath = $Out }
                 else { $outPath = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path $Out)) }
@@ -45,9 +49,33 @@ while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
                 if ($parent -and !(Test-Path -LiteralPath $parent)) {
                     New-Item -ItemType Directory -Force -Path $parent | Out-Null
                 }
+                # Protect explicit outputs even when they copy the automatic naming scheme.
+                if ([IO.Path]::GetFileName($outPath) -match $shotPattern -and
+                    [IO.Path]::GetFullPath($parent) -eq $dir -and
+                    !(Test-Path -LiteralPath "$outPath.keep")) {
+                    [IO.File]::WriteAllText("$outPath.keep", 'Explicit -Out')
+                }
             }
-            Move-Item -LiteralPath $img -Destination $outPath -Force
+            Move-Item -LiteralPath $img -Destination $outPath -Force:(!$automatic)
             & "$PSScriptRoot/complete-request.ps1" -Root $root -Id $id -Kind shot -Reply $reply
+            if ($automatic) {
+                try {
+                    if ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                        throw 'Skipping cleanup in a linked screenshot directory.'
+                    }
+                    # Keep this capture plus the nine newest other automatic captures.
+                    $expired = Get-ChildItem -LiteralPath $dir -File | Where-Object {
+                        $_.Name -match $shotPattern -and $_.FullName -ne $outPath -and
+                        !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+                        !(Test-Path -LiteralPath "$($_.FullName).keep")
+                    } | Sort-Object Name -Descending | Select-Object -Skip 9
+                    foreach ($old in $expired) {
+                        Remove-Item -LiteralPath $old.FullName -ErrorAction Stop
+                    }
+                } catch {
+                    Write-Warning "Screenshot saved, but cleanup failed: $_"
+                }
+            }
             return $outPath
         }
     }
