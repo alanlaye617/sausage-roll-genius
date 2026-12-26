@@ -22,7 +22,10 @@ $timer = [Diagnostics.Stopwatch]::StartNew()
 while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
     if (Test-Path -LiteralPath $result) {
         $text = [IO.File]::ReadAllText($result, [Text.Encoding]::UTF8)
-        if ($text) { return $text }
+        if ($text) {
+            & "$PSScriptRoot/complete-request.ps1" -Root $root -Id $id -Kind obs -Reply $text
+            return $text
+        }
     }
     Start-Sleep -Milliseconds 40
 }

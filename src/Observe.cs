@@ -29,13 +29,16 @@ namespace RollInput
 
     public struct SausageInfo
     {
-        public int X, Y, Z, Dir, Rot, CookData, Pivot;
+        public int X, Y, Z, Dir, Pivot;
+        public readonly string TopAtPos, TopAtEnd;
         public bool Speared, Spectral;
 
         public SausageInfo(int x, int y, int z, int dir, int rot, int cookData, int pivot, bool speared, bool spectral)
         {
-            X = x; Y = y; Z = z; Dir = dir; Rot = rot;
-            CookData = cookData; Pivot = pivot;
+            X = x; Y = y; Z = z; Dir = dir; Pivot = pivot;
+            // The game packs all faces in one field. Extract only the two visible slots.
+            TopAtPos = ObserveFormatter.CookFaceName((cookData >> (rot == 0 ? 4 : 6)) & 3);
+            TopAtEnd = ObserveFormatter.CookFaceName((cookData >> (rot == 0 ? 2 : 0)) & 3);
             Speared = speared; Spectral = spectral;
         }
     }
@@ -161,20 +164,6 @@ namespace RollInput
                 case 2: return "cooked";
                 default: return "burnt";
             }
-        }
-
-        // Only returns the upward-facing visible surfaces (never bottom faces).
-        // Matches GameState.DoCook and SausagePaint.Cook:
-        //   pos segment (z >= 0): bottom = rot==0 ? d3 : d2, so visible top = rot==0 ? d2 : d3
-        //   end segment (z <= 0): bottom = rot==0 ? d0 : d1, so visible top = rot==0 ? d1 : d0
-        public static void SausageTopFaces(int cookData, int rot, out string topAtPos, out string topAtEnd)
-        {
-            int d0 = cookData & 3;
-            int d1 = (cookData >> 2) & 3;
-            int d2 = (cookData >> 4) & 3;
-            int d3 = (cookData >> 6) & 3;
-            topAtPos = CookFaceName(rot == 0 ? d2 : d3);
-            topAtEnd = CookFaceName(rot == 0 ? d1 : d0);
         }
 
         struct ColumnInfo
@@ -371,9 +360,6 @@ namespace RollInput
                         Expand(x1, y1, ref hasBounds, ref minX, ref maxX, ref minY, ref maxY);
                 }
 
-                string t0, t1;
-                SausageTopFaces(s.CookData, s.Rot, out t0, out t1);
-
                 char orient = (y0 == y1) ? 'H' : 'V';
                 bool swap = (orient == 'H') ? (x1 < x0) : (y1 < y0);
                 NormSausage ns;
@@ -383,8 +369,8 @@ namespace RollInput
                 ns.Y1 = swap ? y0 : y1;
                 ns.Z = s.Z;
                 ns.Orient = orient;
-                ns.Top0 = swap ? t1 : t0;
-                ns.Top1 = swap ? t0 : t1;
+                ns.Top0 = swap ? s.TopAtEnd : s.TopAtPos;
+                ns.Top1 = swap ? s.TopAtPos : s.TopAtEnd;
                 ns.Speared = s.Speared;
                 ns.Pivot = s.Pivot != 0;
                 ns.Spectral = s.Spectral;
@@ -1407,12 +1393,23 @@ namespace RollInput
                     suffix = " limit";
                     break;
                 }
+                int before = st.UndoCount;
                 mDoUndo.Invoke(game, null);
-                undone++;
                 st = ReadStatus(game);
-                if (!startOverworld && st.Overworld)
+                if (!st.Valid)
+                {
+                    suffix = " unknown";
+                    break;
+                }
+                if (st.UndoCount < before) undone++;
+                if (startOverworld != st.Overworld || st.Transitioning || st.Exiting || st.EndingSequence)
                 {
                     suffix = " transition";
+                    break;
+                }
+                if (st.UndoCount >= before)
+                {
+                    suffix = " limit";
                     break;
                 }
             }

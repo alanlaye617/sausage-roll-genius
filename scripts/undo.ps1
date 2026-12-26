@@ -22,6 +22,7 @@ while ($timer.Elapsed.TotalSeconds -lt 5) {
     if (Test-Path -LiteralPath $result) {
         $line = [IO.File]::ReadAllText($result, [Text.Encoding]::UTF8)
         if ($line) {
+            & "$PSScriptRoot/complete-request.ps1" -Root $root -Id $id -Kind cmd -Reply $line
             Write-Output $line
             if ($Observe) { & "$PSScriptRoot/observe.ps1" -Game $Game }
             return

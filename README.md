@@ -53,7 +53,9 @@
 
    如需手动指定游戏目录，可传 `-Game "<游戏目录>"`；如需保留 Steam 原版而在 `.tmp/` 下生成独立副本测试，可加 `-Copy`。
 
-2. **运行离线测试**（可选）：
+   安装和还原只接受已知的原版或补丁 DLL。遇到未知版本时会停止，即使存在旧备份也不会覆盖。
+
+2. **运行离线测试**（可选）。测试直接编译当前源码。未安装补丁时可用 `-Game "<游戏目录>"` 指定 Unity 依赖的来源。
 
    ```powershell
    ./tests/run.ps1
@@ -69,6 +71,10 @@
    ./scripts/restart.ps1 -Observe         # 重开当前关卡
    ./scripts/screenshot.ps1               # 后台截取当前画面并输出图片路径
    ```
+
+   脚本收到正常回执后自动清理本次请求和回执。受阻、落水和手动接管属于正常结果。截图成功移出后才清理，超时或报错时保留文件。清理警告不代表动作失败，请勿据此重复发送。
+
+   撤销仅统计撤销栈实际缩短的操作。遇到 `limit` 停止，`unknown` 表示最后一次操作无法确认，请重新观察。
 
 4. **还原游戏原版**（关闭游戏后执行）：
 
@@ -133,7 +139,9 @@ An in-process observation and continuous-input mod for **Stephen's Sausage Roll*
 
    Pass `-Game "<path>"` to override the game directory, or `-Copy` to patch an isolated copy under `.tmp/` instead of the Steam install.
 
-2. **Run offline tests** (optional):
+   Installation and restore reject unknown game assemblies even if an older backup exists.
+
+2. **Run offline tests** (optional). Tests compile the current source. Use `-Game "<path>"` to locate Unity dependencies without installing the patch.
 
    ```powershell
    ./tests/run.ps1
@@ -149,6 +157,10 @@ An in-process observation and continuous-input mod for **Stephen's Sausage Roll*
    ./scripts/restart.ps1 -Observe         # Restart current level
    ./scripts/screenshot.ps1               # Capture current frame to .tmp/screenshots/
    ```
+
+   Scripts remove their own request and receipt after a normal response, including blocked moves, losses and manual takeover. Screenshots must be saved first. Errors and timeouts retain diagnostics. A cleanup warning alone does not warrant repeating a move.
+
+   Undo counts only operations that shrink the undo stack. It stops at `limit`. If the last operation cannot be verified, the reply ends in `unknown`. Observe again before proceeding.
 
 4. **Restore vanilla files** (with the game closed):
 

@@ -47,6 +47,7 @@ while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
                 }
             }
             Move-Item -LiteralPath $img -Destination $outPath -Force
+            & "$PSScriptRoot/complete-request.ps1" -Root $root -Id $id -Kind shot -Reply $reply
             return $outPath
         }
     }

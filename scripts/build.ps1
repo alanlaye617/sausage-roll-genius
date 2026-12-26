@@ -64,6 +64,8 @@ if ([string]::IsNullOrWhiteSpace($Game)) {
 }
 
 $expectedHash = '8297E266580C528276F7CBD6174F8154EA2571FA89B6BF07B18F0696894F6EC7'
+# The injected assembly is reproducible. Add a reviewed hash when changing hooks.
+$patchedHash = '5CFEFC7356542FACFFF191BE551E037E89DC96933517B4E0F5A10345A3FCCB8B'
 $managed = Join-Path $Game 'Sausage_Data/Managed'
 $original = Join-Path $managed 'Assembly-CSharp.dll'
 $backup = Join-Path $managed 'Assembly-CSharp.dll.orig'
@@ -76,6 +78,11 @@ if (!$Copy) {
     if ($running) {
         throw 'Close Sausage.exe before modifying or restoring the installed game.'
     }
+}
+
+$originalHash = (Get-FileHash -LiteralPath $original).Hash
+if ($originalHash -notin @($expectedHash, $patchedHash)) {
+    throw 'Unknown installed Assembly-CSharp.dll. Refusing to overwrite a game update or another mod.'
 }
 
 if ($Restore) {
@@ -97,7 +104,6 @@ if ($Restore) {
     return
 }
 
-$originalHash = (Get-FileHash -LiteralPath $original).Hash
 if ($originalHash -eq $expectedHash) {
     $sourceAssembly = $original
     if (!$Copy) {
@@ -129,8 +135,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 $modStage = Join-Path $stage 'RollInput.dll'
 $patchedStage = Join-Path $stage 'Assembly-CSharp.dll'
 
-& "$env:windir\Microsoft.NET\Framework\v3.5\csc.exe" /nologo /target:library "/out:$modStage" "/r:$managed\UnityEngine.CoreModule.dll" "/r:$managed\UnityEngine.InputModule.dll" "/r:$managed\UnityEngine.ScreenCaptureModule.dll" "/r:$managed\UnityEngine.ImageConversionModule.dll" "$repoRoot\src\RollInput.cs" "$repoRoot\src\Observe.cs" "$repoRoot\src\Screenshot.cs"
-if ($LASTEXITCODE) { throw 'Compilation failed' }
+& "$PSScriptRoot/compile.ps1" -Managed $managed -OutputPath $modStage
 
 $assembly = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($sourceAssembly)
 $bridge = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($modStage)
@@ -169,6 +174,9 @@ try {
     $bridge.Dispose()
 }
 
+if ((Get-FileHash -LiteralPath $patchedStage).Hash -ne $patchedHash) {
+    throw 'Unexpected hook assembly. Review the injection before changing the pinned hash.'
+}
 if ($Copy) {
     $targetGame = Join-Path $tmp ('game-' + [guid]::NewGuid().ToString('N'))
     Copy-Item -LiteralPath $Game -Destination $targetGame -Recurse
@@ -176,6 +184,9 @@ if ($Copy) {
 } else {
     $targetGame = $Game
     $dest = $managed
+    if ((Get-FileHash -LiteralPath $original).Hash -ne $originalHash) {
+        throw 'Assembly-CSharp.dll changed during build. Aborting install.'
+    }
 }
 
 Copy-Item -LiteralPath $modStage -Destination (Join-Path $dest 'RollInput.dll') -Force

@@ -149,6 +149,14 @@ namespace RollInput
                 && (Input.GetKey(KeyCode.Escape) || Input.GetKey(KeyCode.Z) || Input.GetKey(KeyCode.R));
         }
 
+        static bool DirectionPressed()
+        {
+            // The game's direction poll is skipped throughout movement animations.
+            return Application.isFocused && (Input.GetKeyDown(KeyCode.UpArrow)
+                || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.LeftArrow)
+                || Input.GetKeyDown(KeyCode.RightArrow));
+        }
+
         public static void Tick(object game)
         {
             if (disabled) return;
@@ -158,6 +166,11 @@ namespace RollInput
             if (HasManualStopKey() || (st.Valid && (st.Paused || st.EndingSequence)))
             {
                 Finish("interrupted");
+                started = DateTime.UtcNow;
+            }
+            else if (DirectionPressed())
+            {
+                Finish("manual");
                 started = DateTime.UtcNow;
             }
             else if (active != null && st.Valid)
