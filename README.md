@@ -1,4 +1,4 @@
-# super-sausage-roller
+# Sausage Roll Genius
 
 [中文](#中文说明) | [English](#english)
 
@@ -34,8 +34,6 @@
 ├── LICENSE                  # MIT License
 └── README.md
 ```
-
-> 本地运行时产生的 `.tmp/`、`.trash/`、`.worktrees/`、个人 Agent 配置 `.agents/`、`AGENTS.md`、内部开发记录 `docs/` 以及游玩笔记 `tips/` 均已加入 `.gitignore`。
 
 ### 环境要求
 
@@ -100,7 +98,7 @@
 
 ### 在 Agent 中使用技能
 
-仓库在 [`skills/sausage-roll/SKILL.md`](skills/sausage-roll/SKILL.md) 中维护了游玩技能模板（仅包含基础机制、工具用法与防长考拆步规范）。如需在本机 Agent 中启用，可将该目录复制或软链接到 `.agents/skills/sausage-roll/`（`.agents/` 已在 `.gitignore` 中忽略）。游玩中发现的新机关与心得可记录在本地 `tips/` 目录下。
+仓库在 [`skills/sausage-roll/SKILL.md`](skills/sausage-roll/SKILL.md) 中维护了游玩技能模板（仅包含基础机制、工具用法与防长考拆步规范）。游玩中发现的新机关与心得可记录在本地 `tips/` 目录下。
 
 ---
 
@@ -134,8 +132,6 @@ An in-process observation and continuous-input mod for **Stephen's Sausage Roll*
 ├── LICENSE                  # MIT License
 └── README.md
 ```
-
-> Runtime artifacts (`.tmp/`, `.trash/`, `.worktrees/`), local agent config (`.agents/`, `AGENTS.md`), internal notes (`docs/`), and personal gameplay notes (`tips/`) are git-ignored.
 
 ### Requirements
 
@@ -196,7 +192,7 @@ In levels, `move -Observe` and `undo -Observe` request changes against the last 
 
 ### Using the Agent Skill
 
-A minimal gameplay skill template is maintained in [`skills/sausage-roll/SKILL.md`](skills/sausage-roll/SKILL.md) (covering only core rules, CLI usage, and anti-overthinking pacing). To activate it in your local agent setup, copy or symlink `skills/sausage-roll` into `.agents/skills/sausage-roll/`. Any newly discovered mechanics or gameplay notes can be recorded locally under `tips/`.
+A minimal gameplay skill template is maintained in [`skills/sausage-roll/SKILL.md`](skills/sausage-roll/SKILL.md) (covering only core rules, CLI usage, and anti-overthinking pacing). Any newly discovered mechanics or gameplay notes can be recorded locally under `tips/`.
 
 ## License
 
