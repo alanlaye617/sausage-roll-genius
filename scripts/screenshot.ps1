@@ -63,12 +63,12 @@ while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
                     if ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) {
                         throw 'Skipping cleanup in a linked screenshot directory.'
                     }
-                    # Keep this capture plus the nine newest other automatic captures.
+                    # Keep this capture plus the 49 newest other automatic captures.
                     $expired = Get-ChildItem -LiteralPath $dir -File | Where-Object {
                         $_.Name -match $shotPattern -and $_.FullName -ne $outPath -and
                         !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
                         !(Test-Path -LiteralPath "$($_.FullName).keep")
-                    } | Sort-Object Name -Descending | Select-Object -Skip 9
+                    } | Sort-Object Name -Descending | Select-Object -Skip 49
                     foreach ($old in $expired) {
                         Remove-Item -LiteralPath $old.FullName -ErrorAction Stop
                     }
