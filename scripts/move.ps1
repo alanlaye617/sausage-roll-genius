@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('\A[UDLRudlr]{1,128}\z')][string]$Moves,
     [string]$Game = '',
-    [switch]$Observe
+    [switch]$Observe,
+    [switch]$Map
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -24,7 +25,7 @@ while ($timer.Elapsed.TotalSeconds -lt (5 + 6 * $Moves.Length)) {
         if ($line) {
             & "$PSScriptRoot/complete-request.ps1" -Root $root -Id $id -Kind move -Reply $line
             Write-Output $line
-            if ($Observe) { & "$PSScriptRoot/observe.ps1" -Game $Game }
+            if ($Observe -or $Map) { & "$PSScriptRoot/observe.ps1" -Game $Game -Delta:(!$Map) }
             return
         }
     }

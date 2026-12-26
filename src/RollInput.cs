@@ -81,6 +81,24 @@ namespace RollInput
         static object currentGame;
         static int startUndoCount, stepUndoCount;
         static bool startOverworld, expectingStepUndo;
+        static readonly MapSession map = new MapSession();
+        static int sampled;
+
+        static void SampleCooking(int step)
+        {
+            if (startOverworld || step == sampled || currentGame == null) return;
+            sampled = step;
+            try
+            {
+                if (step == 0) map.BeginBatch(GameObserver.CookingSample(currentGame));
+                else map.AfterStep(step, GameObserver.CookingSample(currentGame));
+            }
+            catch (Exception e)
+            {
+                map.Reset();
+                Debug.LogWarning("RollInput cooking sample unavailable: " + e.Message);
+            }
+        }
 
         public static void Start()
         {
@@ -88,6 +106,7 @@ namespace RollInput
             try
             {
                 Directory.CreateDirectory(Root);
+                map.Reset();
                 Application.runInBackground = true;
                 started = DateTime.UtcNow;
                 sessionStarted = started;
@@ -117,6 +136,8 @@ namespace RollInput
         {
             if (active == null) return;
             int sent = active.Sent;
+            if (reason == "transition") map.Reset();
+            else if (sent > 0) SampleCooking(sent);
             int undoDelta = CurrentUndoDelta();
             active = null;
             expectingStepUndo = false;
@@ -232,6 +253,7 @@ namespace RollInput
                         else
                             reply = "invalid";
                     }
+                    if (reply == "restarted" || reply.EndsWith(" transition")) map.Reset();
                     string dst = Path.Combine(Root, id + ".cmd");
                     string tmp = dst + ".pending";
                     File.WriteAllText(tmp, reply, Utf8NoBom);
@@ -250,8 +272,6 @@ namespace RollInput
             {
                 string[] reqs = Directory.GetFiles(Root, "*.obs.req");
                 if (reqs.Length == 0) return;
-                string cachedOutput = null;
-                int cachedRadius = -1;
                 for (int i = 0; i < reqs.Length; i++)
                 {
                     string req = reqs[i];
@@ -263,14 +283,10 @@ namespace RollInput
                     if (created < sessionStarted || (DateTime.UtcNow - created).TotalSeconds > 10)
                         continue;
                     int radius = ObserveFormatter.ParseObserveRadius(raw, ObserveFormatter.DefaultOverworldRadius);
-                    if (cachedOutput == null || cachedRadius != radius)
-                    {
-                        cachedRadius = radius;
-                        cachedOutput = GameObserver.Capture(game, isTitle, radius);
-                    }
+                    string output = GameObserver.Capture(game, isTitle, radius, map, raw);
                     string dst = Path.Combine(Root, id + ".obs");
                     string tmp = dst + ".pending";
-                    File.WriteAllText(tmp, cachedOutput, Utf8NoBom);
+                    File.WriteAllText(tmp, output, Utf8NoBom);
                     File.Move(tmp, dst);
                 }
             }
@@ -331,6 +347,7 @@ namespace RollInput
                     stepUndoCount = startUndoCount;
                     expectingStepUndo = false;
                     startOverworld = st.Valid && st.Overworld;
+                    sampled = -1;
                     active = new Sequence(parts.Length == 2 ? parts[1] : "");
 
                     string preDetail = "";
@@ -368,6 +385,7 @@ namespace RollInput
                     effectiveFailed = 0; // Grill-ouch / silent rejection left undostates unchanged.
 
                 int prevSent = active.Sent;
+                SampleCooking(prevSent);
                 int direction = active.Poll(manual, effectiveFailed);
                 if (active.Sent > prevSent)
                 {

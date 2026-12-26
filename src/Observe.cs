@@ -30,15 +30,20 @@ namespace RollInput
     public struct SausageInfo
     {
         public int X, Y, Z, Dir, Pivot;
-        public readonly string TopAtPos, TopAtEnd;
+        public readonly string TopAtPos, TopAtEnd, BottomAtPos, BottomAtEnd;
+        public int EntityId;
+        public readonly bool Flipped;
         public bool Speared, Spectral;
 
         public SausageInfo(int x, int y, int z, int dir, int rot, int cookData, int pivot, bool speared, bool spectral)
         {
             X = x; Y = y; Z = z; Dir = dir; Pivot = pivot;
-            // The game packs all faces in one field. Extract only the two visible slots.
+            EntityId = -1;
+            Flipped = rot != 0;
             TopAtPos = ObserveFormatter.CookFaceName((cookData >> (rot == 0 ? 4 : 6)) & 3);
             TopAtEnd = ObserveFormatter.CookFaceName((cookData >> (rot == 0 ? 2 : 0)) & 3);
+            BottomAtPos = ObserveFormatter.CookFaceName((cookData >> (rot == 0 ? 6 : 4)) & 3);
+            BottomAtEnd = ObserveFormatter.CookFaceName((cookData >> (rot == 0 ? 0 : 2)) & 3);
             Speared = speared; Spectral = spectral;
         }
     }
@@ -99,7 +104,7 @@ namespace RollInput
         public readonly List<OverworldLevelInfo> OverworldLevels = new List<OverworldLevelInfo>();
     }
 
-    public static class ObserveFormatter
+    public static partial class ObserveFormatter
     {
         public const int DefaultOverworldRadius = 12;
         public const int MinOverworldRadius = 4;
@@ -192,7 +197,8 @@ namespace RollInput
         {
             public int X0, Y0, X1, Y1, Z;
             public char Orient;
-            public string Top0, Top1;
+            public int Id;
+            public string Top0, Top1, Bottom0, Bottom1;
             public bool Speared, Pivot, Spectral;
         }
 
@@ -224,6 +230,11 @@ namespace RollInput
         }
 
         public static string Format(BoardSnapshot snap)
+        {
+            return Format(snap, null, "");
+        }
+
+        internal static string Format(BoardSnapshot snap, MapSession session, string request)
         {
             StringBuilder sb = new StringBuilder(512);
             string stateText = snap.State;
@@ -363,6 +374,7 @@ namespace RollInput
                 char orient = (y0 == y1) ? 'H' : 'V';
                 bool swap = (orient == 'H') ? (x1 < x0) : (y1 < y0);
                 NormSausage ns;
+                ns.Id = s.EntityId >= 0 ? s.EntityId : -i - 1;
                 ns.X0 = swap ? x1 : x0;
                 ns.Y0 = swap ? y1 : y0;
                 ns.X1 = swap ? x0 : x1;
@@ -371,6 +383,8 @@ namespace RollInput
                 ns.Orient = orient;
                 ns.Top0 = swap ? s.TopAtEnd : s.TopAtPos;
                 ns.Top1 = swap ? s.TopAtPos : s.TopAtEnd;
+                ns.Bottom0 = swap ? s.BottomAtEnd : s.BottomAtPos;
+                ns.Bottom1 = swap ? s.BottomAtPos : s.BottomAtEnd;
                 ns.Speared = s.Speared;
                 ns.Pivot = s.Pivot != 0;
                 ns.Spectral = s.Spectral;
@@ -506,6 +520,19 @@ namespace RollInput
                 return sb.ToString();
             }
 
+            if (session != null)
+            {
+                StringBuilder details = new StringBuilder();
+                foreach (MergedLadder l in MergeLadders(visibleLadders))
+                    details.AppendFormat("\nL({0},{1}) h={2}..{3} {4}", l.X, l.Y, l.LowH, l.HighH, DirChar(l.Dir));
+                if (!string.IsNullOrEmpty(snap.BriefingText)) details.Append("\nbriefing: ").Append(snap.BriefingText);
+                AppendOverhangs(details, overhangs);
+                AppendBlocks(details, blocks, staticCols);
+                AppendOverworldLevels(details, inViewLevels, outsideOpenLevels, snap.HasPlayer, snap.PlayerX, snap.PlayerY);
+                return Compact(snap, session, request, stateText, minX, maxX, minY, maxY,
+                    minH, maxH, staticCols, blockMap, entryMap, sausages, lostSausages, details.ToString());
+            }
+
             int rowW = Math.Max(minY.ToString().Length, maxY.ToString().Length);
             int colW = Math.Max(maxCellTokenLen, Math.Max(minX.ToString().Length, maxX.ToString().Length));
             if (hasH)
@@ -619,6 +646,7 @@ namespace RollInput
                 if (s.Speared) sb.Append(" [speared]");
                 if (s.Pivot) sb.Append(" [pivot]");
                 if (s.Spectral) sb.Append(" [spectral]");
+                sb.Append(" bottom=[").Append(s.Bottom0).Append(", ").Append(s.Bottom1).Append(']');
             }
             for (int i = 0; i < lostSausages; i++)
                 sb.Append("\n  sausage: [lost]");
@@ -1182,7 +1210,7 @@ namespace RollInput
         public bool NoMoreUndo;
     }
 
-    internal static class GameObserver
+    internal static partial class GameObserver
     {
         const BindingFlags AnyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
@@ -1428,12 +1456,7 @@ namespace RollInput
             return "restarted";
         }
 
-        public static string Capture(object game, bool isTitle)
-        {
-            return Capture(game, isTitle, ObserveFormatter.DefaultOverworldRadius);
-        }
-
-        public static string Capture(object game, bool isTitle, int viewRadius)
+        public static string Capture(object game, bool isTitle, int viewRadius, MapSession session, string request)
         {
             try
             {
@@ -1442,13 +1465,13 @@ namespace RollInput
                 {
                     snap.Scene = "title";
                     snap.State = "idle";
-                    return ObserveFormatter.Format(snap);
+                    return session.Render(snap, request);
                 }
                 if (game == null)
                 {
                     snap.Scene = "loading";
                     snap.State = "idle";
-                    return ObserveFormatter.Format(snap);
+                    return session.Render(snap, request);
                 }
 
                 Type gt = game.GetType();
@@ -1459,7 +1482,7 @@ namespace RollInput
                 {
                     snap.Scene = "loading";
                     snap.State = "idle";
-                    return ObserveFormatter.Format(snap);
+                    return session.Render(snap, request);
                 }
 
                 GameStatus st = ReadStatus(game);
@@ -1467,7 +1490,7 @@ namespace RollInput
                 {
                     snap.Scene = "menu";
                     snap.State = "paused";
-                    return ObserveFormatter.Format(snap);
+                    return session.Render(snap, request);
                 }
 
                 bool overworld = st.Overworld;
@@ -1506,7 +1529,7 @@ namespace RollInput
                 }
 
                 if (snap.State == "exiting")
-                    return ObserveFormatter.Format(snap);
+                    return session.Render(snap, request);
 
                 if (fShowingBriefing != null && (bool)fShowingBriefing.GetValue(game) && fBriefingText != null && pTextMeshText != null)
                 {
@@ -1606,10 +1629,7 @@ namespace RollInput
                                 if (!in0 && !in1) continue;
                             }
                             int eid = (int)fId.GetValue(e);
-                            int rot = (int)fRot.GetValue(e);
-                            int cook = (int)fCookData.GetValue(e);
-                            int pivot = (int)fPivot.GetValue(e);
-                            snap.Sausages.Add(new SausageInfo(ex, ey, ez, sdir, rot, cook, pivot, eid == spearedId, type == 5));
+                            snap.Sausages.Add(ReadSausage(e, ex, ey, ez, sdir, eid, eid == spearedId, type == 5));
                         }
                         else if (type == 8) // island (overworld: all static; level: main island static, others movable blocks)
                         {
@@ -1622,7 +1642,7 @@ namespace RollInput
                     }
                 }
 
-                return ObserveFormatter.Format(snap);
+                return session.Render(snap, request);
             }
             catch (Exception e)
             {

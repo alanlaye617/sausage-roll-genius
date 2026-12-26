@@ -86,7 +86,7 @@ class InputTests
 
         // Left sausage: pos=(0,1) dir=U(0) => end=(0,0). Normalized top-to-bottom => (0,0)-(0,1).
         // Bottom faces cooked (d3=1 at pos, d0=2 at end), top faces raw (d2=0, d1=0), rot=0.
-        // Visible top MUST be [raw, raw] (never leak bottom cooked faces!).
+        // Both sides follow the same normalized endpoint order.
         int cookBottomOnly = 2 + (0 * 4) + (0 * 16) + (1 * 64);
         snap.Sausages.Add(new SausageInfo(0, 1, -1, 0, 0, cookBottomOnly, 0, false, false));
 
@@ -99,8 +99,39 @@ class InputTests
         Check(text.Contains("h_base: -1") && text.Contains("axes: R=x+1 D=y+1") && !text.Contains("grid (height)"), "flat level omits height grid");
         Check(text.Contains("-2:  .  #  #  .") && text.Contains(" 0:  #  G  G  #"), "terrain grid rows y-ascending");
         Check(text.Contains("player:  (1,-2) h=-1 facing=R") && text.Contains("fork:    (2,-2) h=-1 (over #)"), "player and fork");
-        Check(text.Contains("sausage: (0,0)-(0,1) h=-1 orient=V top=[raw, raw]"), "hide cooked bottom faces when rot=0");
-        Check(text.Contains("sausage: (3,0)-(3,1) h=-1 orient=V top=[burnt, cooked]"), "show visible top faces when rot=1");
+        Check(text.Contains("sausage: (0,0)-(0,1) h=-1 orient=V top=[raw, raw] bottom=[cooked, cooked]"), "rot=0 faces");
+        Check(text.Contains("sausage: (3,0)-(3,1) h=-1 orient=V top=[burnt, cooked] bottom=[raw, raw]"), "rot=1 faces");
+
+        MapSession map = new MapSession();
+        string first = map.Render(snap, "id");
+        Check(first.Contains("#P") && first.Contains("#F") && first.Contains("#S1")
+            && first.Contains("S1 (0,0,-1)D rr/cc") && first.Contains("S2 (3,0,-1)D bc/rr"),
+            "compact overlay preserves terrain and both sides");
+        string token = first.Substring(first.IndexOf("rev=")+4,12);
+        snap.PlayerDir = 2;
+        string delta = map.Render(snap, "id delta=" + token);
+        Check(delta.Contains("delta=" + token) && delta.Contains("P (1,-2,-1)R -> (1,-2,-1)L")
+            && !delta.Contains("S1"), "delta reports only changed entities");
+        Check(map.Render(snap, "id delta=" + token).Contains("#S1"), "missed revision forces a fresh map");
+
+        SausageInfo original = new SausageInfo(0,1,-1,0,0,cookBottomOnly,0,false,false);
+        original.EntityId = 44;
+        SausageInfo rolled = new SausageInfo(1,1,-1,0,1,cookBottomOnly,0,false,false);
+        rolled.EntityId = 44;
+        SausageInfo grilled = new SausageInfo(1,1,-1,0,1,cookBottomOnly + 16,0,false,false);
+        grilled.EntityId = 44;
+        snap.Sausages[0] = original;
+        map.Reset();
+        string start = map.Render(snap,"id");
+        map.BeginBatch(snap.Sausages);
+        snap.Sausages[0] = rolled;
+        map.AfterStep(1,snap.Sausages);
+        snap.Sausages[0] = grilled;
+        map.AfterStep(2,snap.Sausages);
+        string result = map.Render(snap,"id delta=" + start.Substring(start.IndexOf("rev=")+4,12));
+        Check(result.Contains("delta=") && result.Contains("S1 (0,0,-1)D rr/cc -> (1,0,-1)D cc/rc")
+            && result.EndsWith("events:\n  2 S1 (1,1,-1) bottom raw>cooked")
+            && !map.Render(snap,"id").Contains("events:"), "rolling is not cooking, events delivered once");
     }
 
     static void TestObserveMultiHeightLadderAndFork()
@@ -177,6 +208,13 @@ class InputTests
         tunnel.Tiles.Add(new TileCell(1, 0, 0, '#'));  // upper bridge at h=1 (air gap at z=-1)
         tunnel.Tiles.Add(new TileCell(2, 0, 0, '#'));  // floating arch over water (minZ=0)
         string tunnelText = ObserveFormatter.Format(tunnel);
+        tunnel.Tiles.Add(new TileCell(1,0,11,'#'));
+        MapSession session = new MapSession();
+        string compact = session.Render(tunnel,"id");
+        string section = session.Render(tunnel,"id y=0");
+        Check(compact.Contains("#12*") && compact.Contains("overhangs:") && !compact.Contains("grid (height)")
+            && section.Contains("h=12 1:#") && section.Contains("h=-1 0:# 1:G")
+            && !section.Contains("h=11 "), "sparse slice preserves bridge and grill across twelve heights");
         Check(tunnelText.Contains("0:  # #* #*") && tunnelText.Contains("overhangs:") && tunnelText.Contains("(1,0) h=-2..-1[bbq]/0..1") && tunnelText.Contains("(2,0) h=0..1 (over .)"), "hollow static terrain marks #* and lists overhangs");
 
         // Movable blocks covering mixed static terrain (e.g. grill + ground + water) must expose occluded static tiles,
